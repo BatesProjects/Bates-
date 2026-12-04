@@ -88,7 +88,13 @@ export function TopBar() {
 
       <button
         className="rounded bg-[#5b8def] px-3 py-1.5 text-xs font-semibold text-[#0b1220] hover:bg-[#79a3f2]"
-        onClick={() => exportWorkbook(project, itemPresets)}
+        onClick={() => {
+          exportWorkbook(project, itemPresets).catch((err) => {
+            console.error(err)
+            const detail = err instanceof Error ? err.message : String(err)
+            showToast(`Failed to export XLSX: ${detail}`)
+          })
+        }}
       >
         Export XLSX
       </button>

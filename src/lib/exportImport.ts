@@ -59,6 +59,42 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url)
 }
 
+interface DownloadsCapability {
+  save(request: { filename: string; data: Blob }): Promise<{ status: string }>
+}
+
+function getClaudeUse(): ((name: string) => Promise<unknown>) | undefined {
+  return (window as unknown as { claude?: { use?: (name: string) => Promise<unknown> } }).claude?.use
+}
+
+/**
+ * Saves a generated file for the user. A plain <a download> click (the
+ * `downloadBlob` approach below) works in a normal browser tab and the
+ * standalone file:// build, but Claude's artifact viewer blocks any
+ * script-triggered download outright under its CSP — there it must go
+ * through the page's `downloads` capability instead, which the viewer
+ * explicitly confirms. Everywhere else, `window.claude` doesn't exist, so
+ * this falls straight back to the anchor-click approach.
+ */
+export async function saveFile(blob: Blob, filename: string): Promise<void> {
+  const claudeUse = getClaudeUse()
+  if (claudeUse) {
+    const downloads = (await claudeUse('downloads')) as DownloadsCapability | null
+    if (downloads) {
+      try {
+        await downloads.save({ filename, data: blob })
+        return
+      } catch (err) {
+        const code = (err as { code?: string } | undefined)?.code
+        if (code === 'declined') return // the user said no — not a failure, nothing to report
+        const message = (err as { message?: string } | undefined)?.message
+        throw new Error(message ?? 'Could not save the file')
+      }
+    }
+  }
+  downloadBlob(blob, filename)
+}
+
 export async function exportProjectJson(project: Project): Promise<void> {
   const sheets: ExportedSheet[] = await Promise.all(
     project.sheets.map(async (sheet) => {
@@ -76,7 +112,7 @@ export async function exportProjectJson(project: Project): Promise<void> {
   }
 
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' })
-  downloadBlob(blob, `${slugify(project.name)}.takeoff.json`)
+  await saveFile(blob, `${slugify(project.name)}.takeoff.json`)
 }
 
 export async function importProjectJson(file: File): Promise<Project> {

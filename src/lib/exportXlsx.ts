@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import { saveFile } from './exportImport'
 import { computeResult } from './measure'
 import { buildItemSummary, buildRoomSummary, buildSummary } from './summary'
 import type { ItemPreset, Project } from './types'
@@ -8,7 +9,7 @@ function round(n: number | undefined, digits = 2): number | '' {
   return Number(n.toFixed(digits))
 }
 
-export function exportWorkbook(project: Project, itemPresets: ItemPreset[] = []): void {
+export async function exportWorkbook(project: Project, itemPresets: ItemPreset[] = []): Promise<void> {
   const wb = XLSX.utils.book_new()
   const sheetsById = new Map(project.sheets.map((s) => [s.id, s]))
   const itemPresetsById = new Map(itemPresets.map((p) => [p.id, p]))
@@ -198,5 +199,7 @@ export function exportWorkbook(project: Project, itemPresets: ItemPreset[] = [])
   XLSX.utils.book_append_sheet(wb, measurementsSheet, 'Raw Measurements')
 
   const filename = `${project.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'project'}-takeoff.xlsx`
-  XLSX.writeFile(wb, filename)
+  const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  await saveFile(blob, filename)
 }
